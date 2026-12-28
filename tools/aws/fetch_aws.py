@@ -1,7 +1,7 @@
 """기상청 API허브 AWS 매분자료(nph-aws2_min) → 10분 간격 자료로 줄여 저장.
 1개 지점은 호출당 하루까지만 조회되므로 지점·일 단위로 반복 호출한다.
 키는 환경변수 KMA_APIHUB_KEY에서만 읽고, URL·로그에 출력하지 않는다."""
-import os, sys, time, gzip, csv, io, datetime as dt, urllib.request, urllib.parse
+import os, sys, time, urllib.error, gzip, csv, io, datetime as dt, urllib.request, urllib.parse
 COLS = ['TM','STN','WD1','WS1','WDS','WSS','WD10','WS10','TA','RE','RN15','RN60','RN12H','RNDAY','HM','PA','PS','TD']
 OUT = ['TM','STN','WD10','WS10','WS1_MEAN','WSS_MAX','WDS_AT_MAX','TA','RN15','HM','N1MIN']
 URL = 'https://apihub.kma.go.kr/api/typ01/cgi-bin/url/nph-aws2_min'
@@ -59,6 +59,11 @@ def fetch_day(stn, day, key, tries=3):
                 except UnicodeDecodeError:
                     pass
             return b.decode('utf-8', 'replace')
+        except urllib.error.HTTPError as e:
+            body = e.read()[:200].decode('utf-8', 'replace').replace(key, '***')
+            print(f'  retry {stn} {day:%Y-%m-%d}: HTTP {e.code} {body!r}', flush=True)
+            if e.code in (401, 403): return None
+            time.sleep(5 * (i + 1))
         except Exception as e:
             print(f'  retry {stn} {day:%Y-%m-%d}: {type(e).__name__}', flush=True)
             time.sleep(5 * (i + 1))
@@ -70,9 +75,16 @@ def main(stations, year, start, end, outdir):
     os.makedirs(outdir, exist_ok=True)
     for stn in stations:
         path = os.path.join(outdir, f'aws10_{stn}_{year}.csv.gz')
-        recs, day, nodata = [], s, 0
+        recs, day, nodata, fail = [], s, 0, 0
         while day <= e:
-            rows = parse(fetch_day(stn, day, key))
+            txt = fetch_day(stn, day, key)
+            if txt is None or txt == '':
+                fail += 1
+                if txt is None or fail >= 5:
+                    print(f'{stn}: stop after repeated errors', flush=True); break
+            else:
+                fail = 0
+            rows = parse(txt or '')
             if not rows: nodata += 1
             recs += to_10min(rows); day += dt.timedelta(days=1)
             time.sleep(0.2)

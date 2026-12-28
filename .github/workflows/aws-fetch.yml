@@ -34,14 +34,15 @@ jobs:
       fail-fast: false
       matrix:
         year: ${{ fromJson(needs.plan.outputs.years) }}
+        stn: ${{ fromJson(format('[{0}]', needs.plan.outputs.stations)) }}
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch ${{ matrix.year }}
+      - name: Fetch ${{ matrix.year }} ${{ matrix.stn }}
         env:
           KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
-        run: python3 tools/aws/fetch_aws.py "${{ needs.plan.outputs.stations }}" ${{ matrix.year }} ${{ needs.plan.outputs.start }} ${{ needs.plan.outputs.end }} out
+        run: python3 tools/aws/fetch_aws.py "${{ matrix.stn }}" ${{ matrix.year }} ${{ needs.plan.outputs.start }} ${{ needs.plan.outputs.end }} out
       - uses: actions/upload-artifact@v4
-        with: {name: 'aws10-${{ matrix.year }}', path: out/}
+        with: {name: 'aws10-${{ matrix.year }}-${{ matrix.stn }}', path: out/}
   commit:
     needs: fetch
     if: always() && needs.fetch.result != 'skipped'
