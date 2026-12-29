@@ -45,29 +45,38 @@ def to_10min(rows):
             'RN15': ref and ref['RN15'], 'HM': ref and ref['HM'], 'N1MIN': len(g)})
     return out
 
-def fetch_day(stn, day, key, tries=3):
-    q = urllib.parse.urlencode({'tm1': day.strftime('%Y%m%d') + '0001',
-        'tm2': (day + dt.timedelta(days=1)).strftime('%Y%m%d') + '0000',
-        'stn': stn, 'disp': 1, 'help': 0, 'authKey': key})
-    for i in range(tries):
-        try:
-            with urllib.request.urlopen(URL + '?' + q, timeout=60) as f:
-                b = f.read()
-            for enc in ('utf-8', 'euc-kr'):
-                try:
-                    return b.decode(enc)
-                except UnicodeDecodeError:
-                    pass
-            return b.decode('utf-8', 'replace')
-        except urllib.error.HTTPError as e:
-            body = e.read()[:200].decode('utf-8', 'replace').replace(key, '***')
-            print(f'  retry {stn} {day:%Y-%m-%d}: HTTP {e.code} {body!r}', flush=True)
-            if e.code in (401, 403): return None
-            time.sleep(5 * (i + 1))
-        except Exception as e:
-            print(f'  retry {stn} {day:%Y-%m-%d}: {type(e).__name__}', flush=True)
-            time.sleep(5 * (i + 1))
-    return ''
+def fetch_day(stn, day, key, tries=3, hours=int(os.environ.get('CHUNK_H', '3'))):
+    """하루를 hours 시간 단위로 나눠 받음(긴 조회는 시간 초과가 잦음). 401/403이면 None."""
+    texts = []
+    for h0 in range(0, 24, hours):
+        t1 = dt.datetime.combine(day, dt.time()) + dt.timedelta(hours=h0, minutes=1)
+        t2 = dt.datetime.combine(day, dt.time()) + dt.timedelta(hours=h0 + hours)
+        q = urllib.parse.urlencode({'tm1': t1.strftime('%Y%m%d%H%M'), 'tm2': t2.strftime('%Y%m%d%H%M'),
+            'stn': stn, 'disp': 1, 'help': 0, 'authKey': key})
+        got = ''
+        for i in range(tries):
+            try:
+                with urllib.request.urlopen(URL + '?' + q, timeout=120) as f:
+                    b = f.read()
+                for enc in ('utf-8', 'euc-kr'):
+                    try:
+                        got = b.decode(enc); break
+                    except UnicodeDecodeError:
+                        pass
+                else:
+                    got = b.decode('utf-8', 'replace')
+                break
+            except urllib.error.HTTPError as e:
+                body = e.read()[:200].decode('utf-8', 'replace').replace(key, '***')
+                print(f'  retry {stn} {t1:%m-%d %H}: HTTP {e.code} {body!r}', flush=True)
+                if e.code in (401, 403): return None
+                time.sleep(5 * (i + 1))
+            except Exception as e:
+                print(f'  retry {stn} {t1:%m-%d %H}: {type(e).__name__} {str(getattr(e, "reason", e))[:80]}', flush=True)
+                time.sleep(5 * (i + 1))
+        texts.append(got)
+        time.sleep(0.1)
+    return '\n'.join(texts)
 
 def main(stations, year, start, end, outdir):
     import re
@@ -75,15 +84,20 @@ def main(stations, year, start, end, outdir):
     m = re.search(r'authKey=([A-Za-z0-9_\-]+)', k)
     key = m.group(1) if m else re.sub(r'\s', '', k)
     s = max(dt.date(year, 1, 1), start); e = min(dt.date(year, 12, 31), end)
+    mon = int(os.environ.get('MONTH', '0'))
+    if mon:
+        ms = dt.date(year, mon, 1); me = (dt.date(year + (mon == 12), mon % 12 + 1, 1) - dt.timedelta(days=1))
+        s, e = max(s, ms), min(e, me)
     os.makedirs(outdir, exist_ok=True)
     for stn in stations:
-        path = os.path.join(outdir, f'aws10_{stn}_{year}.csv.gz')
+        tag = f"{year}{int(os.environ.get('MONTH','0')):02d}" if os.environ.get('MONTH') else str(year)
+        path = os.path.join(outdir, f'aws10_{stn}_{tag}.csv.gz')
         recs, day, nodata, fail = [], s, 0, 0
         while day <= e:
             txt = fetch_day(stn, day, key)
             if txt is None or txt == '':
                 fail += 1
-                if txt is None or fail >= 5:
+                if txt is None or fail >= 3:
                     print(f'{stn}: stop after repeated errors', flush=True); break
             else:
                 fail = 0
@@ -93,7 +107,7 @@ def main(stations, year, start, end, outdir):
             time.sleep(0.2)
         with gzip.open(path, 'wt', newline='') as f:
             w = csv.DictWriter(f, fieldnames=OUT); w.writeheader(); w.writerows(recs)
-        print(f'{stn} {year}: {len(recs)} rows, days without data {nodata}', flush=True)
+        print(f'{stn} {path}: {len(recs)} rows, days without data {nodata}', flush=True)
 
 if __name__ == '__main__':
     st = [x for x in sys.argv[1].split(',') if x]

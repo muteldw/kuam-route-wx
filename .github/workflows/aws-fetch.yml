@@ -29,20 +29,23 @@ jobs:
     needs: plan
     if: needs.plan.outputs.stations != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         year: ${{ fromJson(needs.plan.outputs.years) }}
         stn: ${{ fromJson(format('[{0}]', needs.plan.outputs.stations)) }}
+        month: [1,2,3,4,5,6,7,8,9,10,11,12]
+      max-parallel: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch ${{ matrix.year }} ${{ matrix.stn }}
+      - name: Fetch ${{ matrix.year }} ${{ matrix.stn }} m${{ matrix.month }}
         env:
           KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
+          MONTH: ${{ matrix.month }}
         run: python3 tools/aws/fetch_aws.py "${{ matrix.stn }}" ${{ matrix.year }} ${{ needs.plan.outputs.start }} ${{ needs.plan.outputs.end }} out
       - uses: actions/upload-artifact@v4
-        with: {name: 'aws10-${{ matrix.year }}-${{ matrix.stn }}', path: out/}
+        with: {name: 'aws10-${{ matrix.year }}-${{ matrix.stn }}-${{ matrix.month }}', path: out/}
   commit:
     needs: fetch
     if: always() && needs.fetch.result != 'skipped'
