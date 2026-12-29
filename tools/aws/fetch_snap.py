@@ -53,7 +53,16 @@ def snap(tm, keep):
     return tm, rows
 def main(year, mon, start, end, outdir):
     os.makedirs(outdir, exist_ok=True)
-    st = stations(); print('stations in box', len(st), flush=True)
+    st = {}
+    for i in range(4):
+        st = stations()
+        if st: break
+        time.sleep(20)
+    if not st:
+        fb = 'data/aws/snap/aws_stations.json'
+        if os.path.exists(fb): st = {int(k): v for k, v in json.load(open(fb)).items()}; print('station list from repo', flush=True)
+    if not st: raise SystemExit('no station list')
+    print('stations in box', len(st), flush=True)
     json.dump(st, open(os.path.join(outdir, 'aws_stations.json'), 'w'), ensure_ascii=False)
     s = max(dt.date(year, mon, 1), start)
     e = min(dt.date(year + (mon == 12), mon % 12 + 1, 1) - dt.timedelta(days=1), end)
