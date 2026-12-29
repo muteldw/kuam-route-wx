@@ -70,7 +70,10 @@ def fetch_day(stn, day, key, tries=3):
     return ''
 
 def main(stations, year, start, end, outdir):
-    key = os.environ['KMA_APIHUB_KEY']
+    import re
+    k = os.environ.get('KMA_APIHUB_KEY', '')
+    m = re.search(r'authKey=([A-Za-z0-9_\-]+)', k)
+    key = m.group(1) if m else re.sub(r'\s', '', k)
     s = max(dt.date(year, 1, 1), start); e = min(dt.date(year, 12, 31), end)
     os.makedirs(outdir, exist_ok=True)
     for stn in stations:
