@@ -60,7 +60,7 @@ def main(year, mon, start, end, outdir):
     tms = []; d = dt.datetime.combine(s, dt.time())
     while d.date() <= e: tms.append(d.strftime('%Y%m%d%H%M')); d += dt.timedelta(hours=1)
     t0 = time.time(); allrows = []; empty = 0
-    with ThreadPoolExecutor(6) as ex:
+    with ThreadPoolExecutor(int(os.environ.get("NTH","10"))) as ex:
         for i, (tm, rows) in enumerate(ex.map(lambda x: snap(x, st), tms)):
             if not rows: empty += 1
             allrows += rows
