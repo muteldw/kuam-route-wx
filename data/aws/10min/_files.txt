@@ -1,4 +1,5 @@
-total 8
-drwxr-xr-x 2 runner runner 4096 Dec 28 18:15 .
-drwxr-xr-x 4 runner runner 4096 Dec 28 18:15 ..
--rw-r--r-- 1 runner runner    0 Dec 28 18:15 _files.txt
+total 12
+drwxr-xr-x 2 runner runner 4096 Dec 29 01:49 .
+drwxr-xr-x 4 runner runner 4096 Dec 29 01:49 ..
+-rw-r--r-- 1 runner runner    0 Dec 29 01:49 _files.txt
+-rw-r--r-- 1 runner runner   98 Dec 29 01:49 aws10_404_2026.csv.gz
