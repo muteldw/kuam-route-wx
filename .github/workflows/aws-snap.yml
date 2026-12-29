@@ -51,4 +51,4 @@ jobs:
       - run: |
           mkdir -p data/aws/snap && cp dl/*.csv.gz dl/aws_stations.json data/aws/snap/ 2>/dev/null || true
           git config user.name "github-actions"; git config user.email "actions@github.com"
-          git add data/aws/snap && git commit -m "AWS 정시 전 지점 자료" && git pull --rebase && git push || echo "nothing to commit"
+          git add -f data/aws/snap && git commit -m "AWS 정시 전 지점 자료" && git pull --rebase && git push || echo "nothing to commit"
