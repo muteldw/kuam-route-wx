@@ -1,0 +1,54 @@
+name: aws-snap
+# 영역 안 전체 AWS를 정시 1회(stn=0) 방식으로 수집 → 월별 csv.gz (data/aws/snap)
+on:
+  push:
+    branches: [data/aws-5yr]
+    paths: ['data/aws/snap.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      months: ${{ steps.c.outputs.months }}
+      year: ${{ steps.c.outputs.year }}
+      start: ${{ steps.c.outputs.start }}
+      end: ${{ steps.c.outputs.end }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        run: |
+          python3 - <<'PY' >> $GITHUB_OUTPUT
+          import json; c=json.load(open('data/aws/snap.json'))
+          print('months='+json.dumps(c['months'])); print('year='+str(c['year'])); print('start='+c['start']); print('end='+c['end'])
+          PY
+  fetch:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        month: ${{ fromJson(needs.plan.outputs.months) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch month ${{ matrix.month }}
+        env:
+          KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
+        run: python3 tools/aws/fetch_snap.py ${{ needs.plan.outputs.year }} ${{ matrix.month }} ${{ needs.plan.outputs.start }} ${{ needs.plan.outputs.end }} out
+      - uses: actions/upload-artifact@v4
+        with: {name: 'snap-${{ matrix.month }}', path: out/}
+  commit:
+    needs: fetch
+    if: always() && needs.fetch.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: dl, pattern: 'snap-*', merge-multiple: true}
+      - run: |
+          mkdir -p data/aws/snap && cp dl/*.csv.gz dl/aws_stations.json data/aws/snap/ 2>/dev/null || true
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git add data/aws/snap && git commit -m "AWS 정시 전 지점 자료" && git pull --rebase && git push || echo "nothing to commit"
